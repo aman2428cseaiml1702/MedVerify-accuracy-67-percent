@@ -58,14 +58,14 @@ try:
     from src.health_classifier import health_keyword_decision, is_health_related
     from src.rag_engine import HealthcareRAGEngine, ExternalHealthcareRAGEngine
     from src.claim_analysis import answer_followup, claim_proposition, evidence_passage, match_claim_locally, match_claim_meaning, ranked_passages, synthesize_evidence, understand_claim, verify_evidence
-    from src.verdict_engine import reconcile_gemini_review, MODERATE_SIMILARITY_THRESHOLD, assess_verdict_and_risk, generate_explanation
+    from src.verdict_engine import DECISIVE_CONTRADICTION_THRESHOLD, DECISIVE_SUPPORT_THRESHOLD, reconcile_gemini_review, MODERATE_SIMILARITY_THRESHOLD, assess_verdict_and_risk, generate_explanation
 except ModuleNotFoundError:
     from preprocessing import preprocess_text
     from language_detector import detect_language
     from health_classifier import health_keyword_decision, is_health_related
     from rag_engine import HealthcareRAGEngine, ExternalHealthcareRAGEngine
     from claim_analysis import answer_followup, claim_proposition, evidence_passage, match_claim_locally, match_claim_meaning, ranked_passages, synthesize_evidence, understand_claim, verify_evidence
-    from verdict_engine import reconcile_gemini_review, MODERATE_SIMILARITY_THRESHOLD, assess_verdict_and_risk, generate_explanation
+    from verdict_engine import DECISIVE_CONTRADICTION_THRESHOLD, DECISIVE_SUPPORT_THRESHOLD, reconcile_gemini_review, MODERATE_SIMILARITY_THRESHOLD, assess_verdict_and_risk, generate_explanation
 
 # Default dataset path
 DATASET_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "evidence_dataset.csv")
@@ -190,6 +190,65 @@ def result_card(claim="", verdict="", risk="", *, status="", language="",
         {source_markup}
     </section>
     """
+
+
+def passage_score_summary(verdict, evidence, scores):
+    if not scores:
+        return ""
+
+    ranked = sorted(
+        scores,
+        key=lambda rank: max(scores[rank]["entailment"], scores[rank]["contradiction"]),
+        reverse=True,
+    )
+    key = {"Supported": "entailment", "Refuted": "contradiction"}.get(verdict)
+    best_rank = max(ranked, key=lambda rank: scores[rank][key]) if key else ranked[0]
+    row = scores[best_rank]
+    if key is None:
+        key = max(("entailment", "contradiction"), key=row.__getitem__)
+    threshold, label = (
+        (DECISIVE_SUPPORT_THRESHOLD, "support")
+        if key == "entailment" else (DECISIVE_CONTRADICTION_THRESHOLD, "contradiction")
+    )
+    value = row[key]
+    item = evidence[best_rank - 1]
+    title = item.get("article_title") or item.get("claim_topic") or "Retrieved passage"
+    explanation = f"DeBERTa scored this passage {value:.1%} for {label}. "
+    if value < threshold:
+        explanation += f"It falls short of the {threshold:.0%} strong-passage cutoff by {(threshold - value) * 100:.1f} percentage points."
+        if verdict == "Supported":
+            explanation += " The overall verdict uses the limited-support rule."
+        elif verdict == "Refuted":
+            explanation += " The overall verdict uses corroboration from multiple sources."
+    else:
+        explanation += f"It meets the {threshold:.0%} strong-passage cutoff for {label}."
+        if verdict not in ("Supported", "Refuted"):
+            explanation += " The overall verdict remains uncertain after the other evidence checks."
+
+    snippet = " ".join(evidence_passage(item).split())
+    excerpt = f"<blockquote>{escape(snippet[:420])}{'…' if len(snippet) > 420 else ''}</blockquote>" if snippet else ""
+    rows = []
+    for rank in ranked:
+        if rank == best_rank:
+            continue
+        other = evidence[rank - 1]
+        other_title = other.get("article_title") or other.get("claim_topic") or "Retrieved passage"
+        other_row = scores[rank]
+        rows.append(
+            f"<li><strong>Evidence #{rank}</strong> · {escape(str(other_title))}"
+            f"<span>Support {other_row['entailment']:.1%} · "
+            f"Contradiction {other_row['contradiction']:.1%} · Neutral {other_row['neutral']:.1%}</span></li>"
+        )
+    others = (
+        f"<details{' open' if value < threshold else ''}><summary>Other evaluated passages</summary>"
+        f"<ul>{''.join(rows)}</ul></details>"
+        if rows else ""
+    )
+    return (
+        '<section class="mv-card mv-passage-summary"><h3>Best evaluated passage</h3>'
+        f'<p><strong>Evidence #{best_rank}</strong> · {escape(str(title))}</p>'
+        f"{excerpt}<p>{escape(explanation)}</p>{others}</section>"
+    )
 
 
 def format_live_sources(status, evidence):
@@ -478,6 +537,8 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
         mode=mode, source=top_item, scores=scores, ai_answer=ai_answer, ai_requested=bool(gemini_key),
         ai_issue=next(iter(ai_diagnostics), ""), context_method=claim_context.method,
     )
+
+    banner_html += passage_score_summary(verdict_data["verdict"], retrieved, scores)
 
     # ── Format Evidence Markdown with full abstracts in apostrophes ──────────
     evidence_md = "### Claim and evidence analysis\n\n"

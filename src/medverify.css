@@ -404,3 +404,16 @@ body, .gradio-container { background: #111112 !important; }
     margin-bottom: .55rem;
 }
 #mv-evidence .mv-analysis-card > :last-child { margin-bottom: 0; }
+
+
+.mv-passage-summary { margin-top: 14px; }
+.mv-passage-summary h3 { color: var(--mv-text); margin: 0 0 10px; }
+.mv-passage-summary blockquote {
+    margin: 10px 0;
+    padding: 8px 12px;
+    border-inline-start: 3px solid #7bd5b0;
+    color: #d7e3df;
+}
+.mv-passage-summary summary { cursor: pointer; color: #b1f6d2; }
+.mv-passage-summary li { margin-block: 8px; }
+.mv-passage-summary li span { display: block; color: var(--mv-muted); }
