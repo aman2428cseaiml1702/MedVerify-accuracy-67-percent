@@ -63,8 +63,8 @@ Before verdict scoring, Live mode deduplicates papers using DOI, normalized titl
 ## How verdicts work
 
 - **Support, Contradiction, and Uncertainty** are the averages of mDeBERTa's entailment, contradiction, and neutral scores across eligible passages.
-- **Supported** can come from a strongly supportive passage or an average support score of at least 15% when no passage reaches the strong contradiction threshold. The app labels the lower-threshold route **Limited model support**.
-- **Refuted** can come from a passage with at least 80% contradiction, or from average contradiction above 20% when two distinct articles each have a passage with a dominant contradiction score above 50%. These rules also check for strong support. Strong evidence on both sides, or insufficient evidence, yields **Uncertain**.
+- **Supported** requires at least 15% average Support and a higher Support average than Contradiction. The app labels support below the strong-passage threshold as **Limited model support**.
+- **Refuted** requires at least 20% average Contradiction and a Contradiction average that matches or exceeds Support. It also requires either one passage scoring at least 80% for contradiction or two distinct articles each scoring above 50% for contradiction. Strong evidence on both sides or insufficient evidence yields **Uncertain**.
 - **Optional Gemini review** can help interpret the claim and provide a cited answer. A usable Gemini review that disagrees with a provisional verdict can change it to **Uncertain**. In either mode, an inconclusive review or a review citing different supporting passages can leave **Supported** with a **Limited model support** note when average support is at least 15%. An explicitly opposing review can still lead to **Uncertain**.
 
 MedVerify is a research prototype for reviewing retrieved evidence. Its score circles describe the model's assessment of passages. Repository naming does not establish benchmark performance.

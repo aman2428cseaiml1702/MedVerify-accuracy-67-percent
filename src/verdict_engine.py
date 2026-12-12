@@ -9,6 +9,7 @@ and formats rich educational explanations with:
 """
 
 import re
+from math import fsum, isclose
 from typing import List, Dict, Any
 
 # Dangerous medical advice indicators that elevate risk to Very High
@@ -74,7 +75,15 @@ def assess_verdict_and_risk(claim: str, retrieved_evidence: List[Dict[str, Any]]
     if nli_scores is not None and top_score >= MODERATE_SIMILARITY_THRESHOLD:
         support = max((row["entailment"] for row in nli_scores.values()), default=0.0)
         contradiction = max((row["contradiction"] for row in nli_scores.values()), default=0.0)
-        mean_support = sum(row["entailment"] for row in nli_scores.values()) / len(nli_scores) if nli_scores else 0.0
+        mean_support = fsum(row["entailment"] for row in nli_scores.values()) / len(nli_scores) if nli_scores else 0.0
+        mean_contradiction = (
+            fsum(row["contradiction"] for row in nli_scores.values()) / len(nli_scores)
+            if nli_scores else 0.0
+        )
+        averages_tie = isclose(mean_support, mean_contradiction, rel_tol=0, abs_tol=1e-12)
+        support_leads = mean_support > mean_contradiction and not averages_tie
+        support_qualifies = support_leads and mean_support >= MINIMUM_MEAN_SUPPORT
+        contradiction_qualifies = not support_leads and mean_contradiction >= MINIMUM_MEAN_CONTRADICTION
         verdict = "Uncertain / Insufficient evidence"
         evidence_status = "DeBERTa found no decisive relationship to the claim"
         stance, risk = "uncertain", "Medium"
@@ -82,23 +91,21 @@ def assess_verdict_and_risk(claim: str, retrieved_evidence: List[Dict[str, Any]]
             evidence_status = "DeBERTa verification did not run"
         elif support >= DECISIVE_NLI_THRESHOLD and contradiction >= DECISIVE_NLI_THRESHOLD:
             evidence_status = "DeBERTa identified conflicting passages"
-        elif support >= DECISIVE_NLI_THRESHOLD:
+        elif support_qualifies and support >= DECISIVE_NLI_THRESHOLD:
             verdict, stance, risk = "Supported", "supports", "Low"
             evidence_status = "DeBERTa identified a passage that supports the claim"
-        elif contradiction >= DECISIVE_NLI_THRESHOLD:
+        elif contradiction_qualifies and contradiction >= DECISIVE_NLI_THRESHOLD:
             verdict, stance = "Refuted", "refutes"
             risk = "Very High" if any(pattern in claim.lower() for pattern in DANGEROUS_PATTERNS) else "High"
             evidence_status = "DeBERTa identified a passage that contradicts the claim"
-        elif (mean_contradiction := sum(row["contradiction"] for row in nli_scores.values())
-              / len(nli_scores)) > MINIMUM_MEAN_CONTRADICTION and _independent_contradictions(
-                  retrieved_evidence, nli_scores,
-              ) >= 2:
+        elif (contradiction_qualifies
+              and _independent_contradictions(retrieved_evidence, nli_scores) >= 2):
             verdict, stance, risk = "Refuted", "refutes", "High"
             evidence_status = (
                 f"Multiple distinct sources contradict the claim "
                 f"({mean_contradiction:.1%} average contradiction)."
             )
-        elif mean_support >= MINIMUM_MEAN_SUPPORT:
+        elif support_qualifies:
             verdict, stance = "Supported", "supports"
             evidence_status = f"Limited model support ({mean_support:.1%} average across evaluated passages)"
         return {
@@ -314,7 +321,7 @@ def reconcile_gemini_review(verdict_data, review, nli_scores):
         else:
             result["evidence_status"] = f"Gemini and DeBERTa agree on evidence for {verdict.lower()}"
     elif (verdict == "Supported" and review.get("stance") in {"Uncertain", "Supported"}
-          and nli_scores and (mean_support := sum(row["entailment"] for row in nli_scores.values())
+          and nli_scores and (mean_support := fsum(row["entailment"] for row in nli_scores.values())
                               / len(nli_scores)) >= MINIMUM_MEAN_SUPPORT):
         detail = ("Gemini found the passages inconclusive."
                   if review["stance"] == "Uncertain"
