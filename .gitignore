@@ -12,3 +12,4 @@ hinglish dataset/hinglish/
 
 
 medical claim dataset/medical_nlp_training_datasets.xlsx
+.cache/

@@ -45,6 +45,9 @@ def effective_gemini_key(website_key):
     return (website_key or "").strip() or os.environ.get("GEMINI_API_KEY", "").strip()
 
 
+if os.getenv("RENDER"):
+    os.environ.setdefault("HF_HOME", str(Path(PROJECT_ROOT) / ".cache" / "huggingface"))
+
 import urllib.parse
 import gradio as gr
 
@@ -958,8 +961,8 @@ if __name__ == "__main__":
     css = Path(__file__).with_name("medverify.css").read_text(encoding="utf-8")
     appearance = {"css": css, "footer_links": ["api"]} if int(gr.__version__.split(".")[0]) >= 6 else {}
     demo.launch(
-        server_name="0.0.0.0" if os.getenv("SPACE_ID") else "127.0.0.1",
-        server_port=7860,
+        server_name="0.0.0.0" if os.getenv("SPACE_ID") or os.getenv("RENDER") else "127.0.0.1",
+        server_port=int(os.getenv("PORT", "7860")) if os.getenv("RENDER") else 7860,
         share=False,
         **appearance,
     )

@@ -25,3 +25,18 @@ Curated and Live modes can run without credentials. The text model is preloaded 
 4. Deploy. Open the Vercel URL and submit a test claim to verify that the Gradio queue returns a result through the rewrite.
 
 If the Vercel URL gives an error, test the same claim on the direct Space URL first. That distinguishes a backend startup problem from a rewrite problem.
+
+## Alternative hosting on Render
+
+Create a Python **Web Service** linked to the GitHub repository.
+
+| Field | Value |
+|---|---|
+| Branch | `main` |
+| Root Directory | Leave blank |
+| Build Command | `bash deploy/render/build.sh` |
+| Start Command | `python -m src.app` |
+
+Choose an instance with enough RAM for PyTorch and both models. The 512 MB service is too small for this model stack. Test a real claim after the service comes up because model loading happens on demand.
+
+To enable Gemini, add `GEMINI_API_KEY` in the Render service's **Environment** settings. Anyone who can submit a claim to a public service can make requests against its configured Gemini quota.
