@@ -280,9 +280,9 @@ def format_live_sources(status, evidence):
     if any(result.get("matches") for result in status.values()):
         lines.extend([
             "", "### Top matches by provider", "",
-            "Scores show similarity to the search query. Selected passages are used for verification.",
-            "", "| Provider | Article or record | Match | Use |",
-            "|---|---|---:|---|",
+            "Evidence closeness is cosine similarity to the search query shown as a percentage. DeBERTa evaluates support separately.",
+            "", "| Provider | Article or record | Cosine match | Evidence closeness | Use |",
+            "|---|---|---:|---:|---|",
         ])
         selected_urls = {(item["source_api"], item.get("url")) for item in evidence if item.get("url")}
         for name, result in status.items():
@@ -302,7 +302,8 @@ def format_live_sources(status, evidence):
                 elif (name, url) in selected_urls:
                     use = "**Selected**"
                 provider = f"**{name}**" if index == 0 else ""
-                lines.append(f"| {provider} | {title} | {match['similarity']:.3f} | {use} |")
+                similarity = match["similarity"]
+                lines.append(f"| {provider} | {title} | {similarity:.3f} | {similarity:.1%} | {use} |")
     return "\n".join(lines) + "\n\n"
 
 
