@@ -21,7 +21,8 @@ DANGEROUS_PATTERNS = [
 
 HIGH_SIMILARITY_THRESHOLD = 0.35
 MODERATE_SIMILARITY_THRESHOLD = 0.22
-DECISIVE_NLI_THRESHOLD = 0.80
+DECISIVE_SUPPORT_THRESHOLD = 0.70
+DECISIVE_CONTRADICTION_THRESHOLD = 0.65
 MINIMUM_MEAN_SUPPORT = 0.15
 MINIMUM_MEAN_CONTRADICTION = 0.20
 
@@ -89,12 +90,12 @@ def assess_verdict_and_risk(claim: str, retrieved_evidence: List[Dict[str, Any]]
         stance, risk = "uncertain", "Medium"
         if not nli_scores:
             evidence_status = "DeBERTa verification did not run"
-        elif support >= DECISIVE_NLI_THRESHOLD and contradiction >= DECISIVE_NLI_THRESHOLD:
+        elif support >= DECISIVE_SUPPORT_THRESHOLD and contradiction >= DECISIVE_CONTRADICTION_THRESHOLD:
             evidence_status = "DeBERTa identified conflicting passages"
-        elif support_qualifies and support >= DECISIVE_NLI_THRESHOLD:
+        elif support_qualifies and support >= DECISIVE_SUPPORT_THRESHOLD:
             verdict, stance, risk = "Supported", "supports", "Low"
             evidence_status = "DeBERTa identified a passage that supports the claim"
-        elif contradiction_qualifies and contradiction >= DECISIVE_NLI_THRESHOLD:
+        elif contradiction_qualifies and contradiction >= DECISIVE_CONTRADICTION_THRESHOLD:
             verdict, stance = "Refuted", "refutes"
             risk = "Very High" if any(pattern in claim.lower() for pattern in DANGEROUS_PATTERNS) else "High"
             evidence_status = "DeBERTa identified a passage that contradicts the claim"
@@ -303,13 +304,13 @@ def reconcile_gemini_review(verdict_data, review, nli_scores):
 
     result = dict(verdict_data)
     label = {"Supported": "entailment", "Refuted": "contradiction"}[verdict]
-    threshold = DECISIVE_NLI_THRESHOLD
+    threshold = DECISIVE_SUPPORT_THRESHOLD if verdict == "Supported" else DECISIVE_CONTRADICTION_THRESHOLD
     if verdict == "Supported" and not any(
-        row["entailment"] >= DECISIVE_NLI_THRESHOLD for row in nli_scores.values()
+        row["entailment"] >= DECISIVE_SUPPORT_THRESHOLD for row in nli_scores.values()
     ):
         threshold = MINIMUM_MEAN_SUPPORT
     corroborated_refutation = verdict == "Refuted" and all(
-        row["contradiction"] < DECISIVE_NLI_THRESHOLD for row in nli_scores.values()
+        row["contradiction"] < DECISIVE_CONTRADICTION_THRESHOLD for row in nli_scores.values()
     )
     if review.get("stance") == verdict and any(
         (_is_contradictory(nli_scores[rank]) if corroborated_refutation
