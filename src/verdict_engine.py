@@ -71,8 +71,8 @@ def assess_verdict_and_risk(claim: str, retrieved_evidence: List[Dict[str, Any]]
     top_stance = top_evidence.get("stance", "").strip().lower()
     top_topic = top_evidence.get("claim_topic", "").strip().lower()
 
-    # A strong passage can support or contradict the proposition. Opposing
-    # passages, unavailable scores, and neutral evidence all require abstention.
+    # Compare the average scores, using strong passages or corroboration to
+    # qualify the verdict. Surface mixed evidence without overriding it.
     if nli_scores is not None and top_score >= MODERATE_SIMILARITY_THRESHOLD:
         support = max((row["entailment"] for row in nli_scores.values()), default=0.0)
         contradiction = max((row["contradiction"] for row in nli_scores.values()), default=0.0)
@@ -90,8 +90,6 @@ def assess_verdict_and_risk(claim: str, retrieved_evidence: List[Dict[str, Any]]
         stance, risk = "uncertain", "Medium"
         if not nli_scores:
             evidence_status = "DeBERTa verification did not run"
-        elif support >= DECISIVE_SUPPORT_THRESHOLD and contradiction >= DECISIVE_CONTRADICTION_THRESHOLD:
-            evidence_status = "DeBERTa identified conflicting passages"
         elif support_qualifies and support >= DECISIVE_SUPPORT_THRESHOLD:
             verdict, stance, risk = "Supported", "supports", "Low"
             evidence_status = "DeBERTa identified a passage that supports the claim"
@@ -109,6 +107,9 @@ def assess_verdict_and_risk(claim: str, retrieved_evidence: List[Dict[str, Any]]
         elif support_qualifies:
             verdict, stance = "Supported", "supports"
             evidence_status = f"Limited model support ({mean_support:.1%} average across evaluated passages)"
+        if (verdict in {"Supported", "Refuted"} and support >= DECISIVE_SUPPORT_THRESHOLD
+                and contradiction >= DECISIVE_CONTRADICTION_THRESHOLD):
+            evidence_status += ". Other evaluated passages gave conflicting scores."
         return {
             "verdict": verdict,
             "evidence_status": evidence_status,
@@ -297,52 +298,28 @@ def generate_explanation(
     }
 
 
-def reconcile_gemini_review(verdict_data, review, nli_scores):
+def reconcile_gemini_review(verdict_data, review):
     verdict = verdict_data["verdict"]
-    if verdict not in ("Supported", "Refuted"):
+    if verdict not in {"Supported", "Refuted"}:
         return verdict_data
 
     result = dict(verdict_data)
-    label = {"Supported": "entailment", "Refuted": "contradiction"}[verdict]
-    threshold = DECISIVE_SUPPORT_THRESHOLD if verdict == "Supported" else DECISIVE_CONTRADICTION_THRESHOLD
-    if verdict == "Supported" and not any(
-        row["entailment"] >= DECISIVE_SUPPORT_THRESHOLD for row in nli_scores.values()
-    ):
-        threshold = MINIMUM_MEAN_SUPPORT
-    corroborated_refutation = verdict == "Refuted" and all(
-        row["contradiction"] < DECISIVE_CONTRADICTION_THRESHOLD for row in nli_scores.values()
-    )
-    if review.get("stance") == verdict and any(
-        (_is_contradictory(nli_scores[rank]) if corroborated_refutation
-         else nli_scores[rank][label] >= threshold)
-        for rank in review["ranks"] if rank in nli_scores
-    ):
-        if threshold == MINIMUM_MEAN_SUPPORT:
-            result["evidence_status"] += ". Gemini also found supporting evidence."
-        else:
-            result["evidence_status"] = f"Gemini and DeBERTa agree on evidence for {verdict.lower()}"
-    elif (verdict == "Supported" and review.get("stance") in {"Uncertain", "Supported"}
-          and nli_scores and (mean_support := fsum(row["entailment"] for row in nli_scores.values())
-                              / len(nli_scores)) >= MINIMUM_MEAN_SUPPORT):
-        detail = ("Gemini found the passages inconclusive."
-                  if review["stance"] == "Uncertain"
-                  else "Gemini highlighted different supporting passages.")
-        result["evidence_status"] = f"Limited model support ({mean_support:.1%} average). {detail}"
-        result["risk"] = "Medium"
-    elif not review:
-        result["evidence_status"] += ". Gemini evidence review was unavailable."
-    else:
-        gemini_stance = review.get("stance")
-        if gemini_stance == "Uncertain":
-            reason = f"DeBERTa provisionally marked the claim {verdict.lower()}, but Gemini found the passages inconclusive."
-        elif gemini_stance != verdict:
-            reason = f"DeBERTa provisionally marked the claim {verdict.lower()}, but Gemini's review marked it {str(gemini_stance).lower()}."
-        else:
-            reason = "Gemini and DeBERTa reached the same verdict using different passages."
+    gemini_stance = review.get("stance")
+    opposite = "Refuted" if verdict == "Supported" else "Supported"
+    if gemini_stance == opposite:
         result.update(
             verdict="Uncertain / Insufficient evidence",
-            evidence_status=reason,
+            evidence_status=(
+                f"DeBERTa provisionally marked the claim {verdict.lower()}, "
+                f"but Gemini's review marked it {gemini_stance.lower()}."
+            ),
             stance="uncertain",
             risk="Medium" if verdict_data["risk"] == "Low" else verdict_data["risk"],
         )
+    else:
+        detail = {
+            verdict: "Gemini agreed with the verdict.",
+            "Uncertain": "Gemini found the passages inconclusive.",
+        }.get(gemini_stance, "Gemini evidence review was unavailable.")
+        result["evidence_status"] = result["evidence_status"].rstrip(".") + ". " + detail
     return result

@@ -501,7 +501,7 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
         review = {}
 
     if gemini_key:
-        verdict_data = reconcile_gemini_review(verdict_data, review, scores)
+        verdict_data = reconcile_gemini_review(verdict_data, review)
 
     if chat_context is not None:
         chat_context.update(claim=claim[:2000], evidence=ranked_passages(retrieved))
