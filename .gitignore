@@ -1,0 +1,14 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+.ipynb_checkpoints/
+*.log
+.env
+scratch/
+.system_generated/
+hinglish dataset/hinglish/
+
+data/evidence_dataset.csv
+data/evidence_embeddings.npy

@@ -1,0 +1,112 @@
+# 🩺 MedVerify
+
+**Evidence-grounded health claim verification in English, Hindi (हिन्दी), and Hinglish.**
+
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![Interface](https://img.shields.io/badge/Interface-Gradio-F97316)
+![Retrieval](https://img.shields.io/badge/Retrieval-MiniLM%20%2B%20FAISS-13795B)
+![Verification](https://img.shields.io/badge/Verification-mDeBERTa-485FC7)
+
+[Architecture](#architecture) · [How verdicts work](#how-verdicts-work) · [Quick start](#quick-start) · [Project structure](#project-structure)
+
+Enter a health claim or select an example. MedVerify retrieves related passages, compares each one with the claim, and shows source links and passage-level scores behind its verdict.
+
+## Architecture
+
+| | Curated mode | Live mode |
+|---|---|---|
+| **Searches** | Locally configured evidence index | PubMed Central, Europe PMC, ClinicalTrials.gov, WHO IRIS, and optional Google Fact Check Tools |
+| **Retrieval** | Multilingual MiniLM and a FAISS index with precomputed embeddings | Providers queried in parallel. MiniLM ranks candidate passages across responding providers |
+| **Evidence display** | Ranked articles, excerpts, and source links | Provider status, top matches, and selected passages |
+| **Empty search** | **Uncertain** when evidence is insufficient | **Uncertain**, with related curated context when available |
+
+```mermaid
+flowchart LR
+    A["Health claim"] --> B["Interpret claim"]
+    B --> C{"Retrieval mode"}
+    C --> D["Curated MiniLM and FAISS index"]
+    C --> E["Live provider search"]
+    D --> G["Select eligible passages"]
+    E --> F["Rank and deduplicate"]
+    F --> G
+    G --> H["mDeBERTa passage scoring"]
+    G -. "Optional" .-> I["Gemini evidence review"]
+    H --> J["Verdict and source links"]
+    I --> J
+```
+
+### Live sources
+
+| Provider | What MedVerify uses |
+|---|---|
+| **NCBI PubMed Central** | Biomedical literature and available abstracts |
+| **Europe PMC** | Indexed literature and abstracts. An EMBL-EBI search fallback can surface context during service failures |
+| **ClinicalTrials.gov** | Trial registration summaries shown as context |
+| **WHO IRIS** | WHO repository records and available summaries |
+| **Google Fact Check Tools** | Published claim reviews when configured with its own API key |
+
+Before verdict scoring, Live mode deduplicates papers using DOI, normalized title, or URL. The provider table shows which records were selected, which remained candidates, and which were context only.
+
+## How verdicts work
+
+- **Support, Contradiction, and Uncertainty** are the rounded averages of mDeBERTa's entailment, contradiction, and neutral scores across eligible passages.
+- **Supported** can come from a strongly supportive passage or an average support score of at least 15% when no passage reaches the strong contradiction threshold. The app labels the lower-threshold route **Limited model support**.
+- **Refuted** requires a passage with at least 80% contradiction and no passage with at least 80% support. Strong evidence on both sides, or insufficient evidence, yields **Uncertain**.
+- **Optional Gemini review** can help interpret the claim and provide a cited answer. A usable Gemini review that disagrees with a provisional verdict can change it to **Uncertain**.
+
+MedVerify is a research prototype for reviewing retrieved evidence. Its score circles describe the model's assessment of passages. Repository naming does not establish benchmark performance.
+
+## Quick start
+
+```bash
+git clone https://github.com/aman2428cseaiml1702/MedVerify-accuracy-67-percent.git
+cd MedVerify-accuracy-67-percent
+python -m venv .venv
+```
+
+Activate the environment with `.venv\Scripts\Activate.ps1` on Windows PowerShell or `source .venv/bin/activate` on macOS/Linux.
+
+```bash
+python -m pip install -r requirements.txt
+python -m src.app
+```
+
+Open [MedVerify on localhost](http://127.0.0.1:7860/). MiniLM may download on first use. Passage scoring loads mDeBERTa from the local Hugging Face cache, so on a fresh machine, download it once with:
+
+```bash
+hf download MoritzLaurer/mDeBERTa-v3-base-mnli-xnli
+```
+
+### Curated mode setup
+
+Place your authorized evidence CSV at `data/evidence_dataset.csv`. A matching `data/evidence_embeddings.npy` is optional and must use the same record order and MiniLM checkpoint. MedVerify can generate embeddings when the cache is missing. The local data files are excluded from this repository.
+
+### Optional API keys
+
+Use the password fields in the web interface or create a local `.env` file:
+
+```dotenv
+GEMINI_API_KEY=
+GOOGLE_FACTCHECK_API_KEY=
+```
+
+Gemini and Google Fact Check use separate credentials. With a Gemini key, the app sends the claim and relevant passages to Gemini for interpretation or review.
+
+## Project structure
+
+```text
+MedVerify/
+├── data/
+│   ├── evidence_dataset.csv      Local curated evidence index
+│   └── evidence_embeddings.npy  Optional local MiniLM cache
+├── src/
+│   ├── app.py                   Gradio interface and verification workflow
+│   ├── claim_analysis.py        Claim interpretation, mDeBERTa, and Gemini review
+│   ├── live_retriever.py        Biomedical API connectors
+│   ├── rag_engine.py            Semantic retrieval and candidate ranking
+│   ├── verdict_engine.py        Verdict and uncertainty rules
+│   └── medverify.css            Interface styling
+├── tests/
+│   └── test_pipeline.py         Pipeline checks
+└── requirements.txt
+```
