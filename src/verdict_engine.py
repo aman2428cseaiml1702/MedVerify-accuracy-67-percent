@@ -8,6 +8,7 @@ and formats rich educational explanations with:
   - Direct article links
 """
 
+import re
 from typing import List, Dict, Any
 
 # Dangerous medical advice indicators that elevate risk to Very High
@@ -21,6 +22,33 @@ HIGH_SIMILARITY_THRESHOLD = 0.35
 MODERATE_SIMILARITY_THRESHOLD = 0.22
 DECISIVE_NLI_THRESHOLD = 0.80
 MINIMUM_MEAN_SUPPORT = 0.15
+MINIMUM_MEAN_CONTRADICTION = 0.20
+
+
+def _is_contradictory(row):
+    return row["contradiction"] > max(row["entailment"], row.get("neutral", 0.0), 0.5)
+
+
+def _independent_contradictions(evidence, scores):
+    seen = set()
+    count = 0
+    for rank, row in scores.items():
+        if not _is_contradictory(row):
+            continue
+        item = evidence[rank - 1]
+        title = item.get("article_title") or item.get("claim_topic") or ""
+        keys = {
+            ("title", " ".join(re.findall(r"\w+", title.casefold()))),
+            ("doi", (item.get("doi") or "").lower().removeprefix("https://doi.org/")),
+            ("url", (item.get("url") or "").split("?", 1)[0].rstrip("/")),
+        }
+        keys = {(kind, value) for kind, value in keys if value}
+        if not keys:
+            continue
+        duplicate = bool(keys & seen)
+        seen.update(keys)
+        count += not duplicate
+    return count
 
 
 def assess_verdict_and_risk(claim: str, retrieved_evidence: List[Dict[str, Any]], *, nli_scores=None) -> Dict[str, Any]:
@@ -61,6 +89,15 @@ def assess_verdict_and_risk(claim: str, retrieved_evidence: List[Dict[str, Any]]
             verdict, stance = "Refuted", "refutes"
             risk = "Very High" if any(pattern in claim.lower() for pattern in DANGEROUS_PATTERNS) else "High"
             evidence_status = "DeBERTa identified a passage that contradicts the claim"
+        elif (mean_contradiction := sum(row["contradiction"] for row in nli_scores.values())
+              / len(nli_scores)) > MINIMUM_MEAN_CONTRADICTION and _independent_contradictions(
+                  retrieved_evidence, nli_scores,
+              ) >= 2:
+            verdict, stance, risk = "Refuted", "refutes", "High"
+            evidence_status = (
+                f"Multiple distinct sources contradict the claim "
+                f"({mean_contradiction:.1%} average contradiction)."
+            )
         elif mean_support >= MINIMUM_MEAN_SUPPORT:
             verdict, stance = "Supported", "supports"
             evidence_status = f"Limited model support ({mean_support:.1%} average across evaluated passages)"
@@ -264,8 +301,13 @@ def reconcile_gemini_review(verdict_data, review, nli_scores):
         row["entailment"] >= DECISIVE_NLI_THRESHOLD for row in nli_scores.values()
     ):
         threshold = MINIMUM_MEAN_SUPPORT
+    corroborated_refutation = verdict == "Refuted" and all(
+        row["contradiction"] < DECISIVE_NLI_THRESHOLD for row in nli_scores.values()
+    )
     if review.get("stance") == verdict and any(
-        nli_scores.get(rank, {}).get(label, 0) >= threshold for rank in review["ranks"]
+        (_is_contradictory(nli_scores[rank]) if corroborated_refutation
+         else nli_scores[rank][label] >= threshold)
+        for rank in review["ranks"] if rank in nli_scores
     ):
         if threshold == MINIMUM_MEAN_SUPPORT:
             result["evidence_status"] += ". Gemini also found supporting evidence."
