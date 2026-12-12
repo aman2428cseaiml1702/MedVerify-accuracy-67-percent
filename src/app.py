@@ -251,7 +251,7 @@ def passage_score_summary(verdict, evidence, scores):
     )
 
 
-def format_live_sources(status, evidence):
+def format_live_sources(status, evidence, scores=None):
     selected = {}
     for item in evidence:
         name = item["source_api"]
@@ -280,11 +280,15 @@ def format_live_sources(status, evidence):
     if any(result.get("matches") for result in status.values()):
         lines.extend([
             "", "### Top matches by provider", "",
-            "Evidence closeness is cosine similarity to the search query shown as a percentage. DeBERTa evaluates support separately.",
-            "", "| Provider | Article or record | Cosine match | Evidence closeness | Use |",
+            "Cosine match ranks retrieval results. DeBERTa support shows how strongly the evaluated passage supports the claim.",
+            "", "| Provider | Article or record | Cosine match | DeBERTa support (%) | Use |",
             "|---|---|---:|---:|---|",
         ])
-        selected_urls = {(item["source_api"], item.get("url")) for item in evidence if item.get("url")}
+        selected_urls = {
+            (item["source_api"], item.get("url")): rank
+            for rank, item in enumerate(evidence, 1) if item.get("url")
+        }
+        scores = scores or {}
         for name, result in status.items():
             for index, match in enumerate(result.get("matches", [])):
                 text = re.sub(r"</?[A-Za-z][^>]*>", "", unescape(match["title"]))
@@ -303,7 +307,9 @@ def format_live_sources(status, evidence):
                     use = "**Selected**"
                 provider = f"**{name}**" if index == 0 else ""
                 similarity = match["similarity"]
-                lines.append(f"| {provider} | {title} | {similarity:.3f} | {similarity:.1%} | {use} |")
+                score = scores.get(selected_urls.get((name, url)))
+                passage_support = f"{score['entailment']:.1%}" if score else "Not scored"
+                lines.append(f"| {provider} | {title} | {similarity:.3f} | {passage_support} | {use} |")
     return "\n".join(lines) + "\n\n"
 
 
@@ -429,7 +435,7 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
         else:
             verification.clear()
 
-    source_table = format_live_sources(live_status, retrieved) if is_live else ""
+    source_table = format_live_sources(live_status, retrieved, scores) if is_live else ""
     failed_sources = [name for name, detail in live_status.items() if detail["state"] in {"failed", "partial"}]
     if is_live and not retrieved:
         responded = any(detail["state"] in {"ok", "empty", "partial"} for detail in live_status.values())
