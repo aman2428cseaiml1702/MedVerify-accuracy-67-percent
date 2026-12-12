@@ -126,10 +126,12 @@ def result_card(claim="", verdict="", risk="", *, status="", language="",
             ("Uncertainty", "neutral", "#e8cb82"),
         ):
             mean = sum(row[key] for row in scores.values()) / len(scores)
-            value = f"{mean:.0%}"
+            value = f"{mean:.1%}"
+            if key == "entailment" and mean < 0.15 and value == "15.0%":
+                value = "<15%"
             indicators.append(
                 f'<figure class="mv-score"><div class="mv-ring" '
-                f'style="--fill:{value};--ring-color:{color}"><strong>{value}</strong></div>'
+                f'style="--fill:{mean:.2%};--ring-color:{color}"><strong>{escape(value)}</strong></div>'
                 f'<figcaption>{label}</figcaption></figure>'
             )
         count = len(scores)
@@ -430,9 +432,7 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
         review = {}
 
     if gemini_key:
-        verdict_data = reconcile_gemini_review(
-            verdict_data, review, scores, allow_curated_support=not is_live,
-        )
+        verdict_data = reconcile_gemini_review(verdict_data, review, scores)
 
     if chat_context is not None:
         chat_context.update(claim=claim[:2000], evidence=ranked_passages(retrieved))
