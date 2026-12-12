@@ -5,6 +5,7 @@ and receive automated verification, evidence citations, and risk assessment.
 """
 
 from base64 import b64encode
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from html import escape, unescape
 from pathlib import Path
@@ -327,6 +328,8 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
             explanation["disclaimer"]
         )
 
+    ai_diagnostics = []
+    fresh_ai_summary = None
     if "retrieved" in verification:
         retrieved = verification["retrieved"]
         scores = verification["scores"]
@@ -343,8 +346,18 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
         else:
             retrieved = engine.retrieve_evidence(retrieval_query, top_k=3)
 
-        # Step 8: Verdict & Risk
-        scores = verify_evidence(hypothesis, retrieved, MODERATE_SIMILARITY_THRESHOLD) if hypothesis else {}
+        # Gemini's network request can run while local DeBERTa scores the same passages.
+        if gemini_key and retrieved and hypothesis:
+            review = {}
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                ai_result = pool.submit(
+                    synthesize_evidence, claim, claim_context.proposition, retrieved,
+                    gemini_key=gemini_key, diagnostics=ai_diagnostics, review=review,
+                )
+                scores = verify_evidence(hypothesis, retrieved, MODERATE_SIMILARITY_THRESHOLD)
+                fresh_ai_summary = (*ai_result.result(), review)
+        else:
+            scores = verify_evidence(hypothesis, retrieved, MODERATE_SIMILARITY_THRESHOLD) if hypothesis else {}
         # Keep a failed question interpretation retryable when Gemini is enabled.
         if hypothesis or not gemini_key:
             verification.update(
@@ -399,9 +412,12 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
             verdict_data["evidence_status"] = "The question could not be converted locally. Enter one checkable statement or enable Gemini."
         if verification:
             verification["verdict"] = verdict_data
-    ai_diagnostics = []
     if "ai_summary" in verification:
         findings, gaps, ai_answer, review = verification["ai_summary"]
+    elif fresh_ai_summary is not None:
+        findings, gaps, ai_answer, review = fresh_ai_summary
+        if verification and ai_answer:
+            verification["ai_summary"] = fresh_ai_summary
     elif gemini_key:
         review = {}
         findings, gaps, ai_answer = synthesize_evidence(

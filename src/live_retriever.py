@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 import re
 import json
-import time
+from xml.etree import ElementTree
 import urllib.parse
 import urllib.request
 import urllib.error
@@ -273,32 +273,42 @@ def fetch_google_factcheck_evidence(
     return records
 
 
-def fetch_pubmed_abstract(pmc_id: str) -> str:
-    """
-    Fetches the full abstract text of a PMC article using NCBI efetch.
-    Returns cleaned abstract text or empty string if unavailable.
-    """
+def fetch_pubmed_abstracts(pmc_ids: List[str]) -> Dict[str, str]:
+    """Fetch abstracts for PMC candidates in one request and map them by article ID."""
+    if not pmc_ids:
+        return {}
+
+    requested = {str(value).removeprefix("PMC") for value in pmc_ids}
+    params = urllib.parse.urlencode({
+        "db": "pmc", "id": ",".join(pmc_ids), "rettype": "abstract", "retmode": "xml",
+    })
+    url = f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?{params}"
+    abstracts = {}
     try:
-        url = (
-            f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?"
-            f"db=pmc&id={pmc_id}&rettype=abstract&retmode=xml"
-        )
-        raw = _safe_fetch(url, timeout=7).decode("utf-8", errors="ignore")
-        # Extract abstract text from XML
-        abstract_match = re.search(
-            r"<abstract[^>]*>(.*?)</abstract>",
-            raw, re.DOTALL | re.IGNORECASE
-        )
-        if abstract_match:
-            abstract_xml = abstract_match.group(1)
-            # Remove XML tags, keep text
-            abstract_text = re.sub(r"<[^>]+>", " ", abstract_xml)
-            abstract_text = re.sub(r"\s+", " ", abstract_text).strip()
-            if len(abstract_text) > 80:
-                return abstract_text[:1200]  # cap at 1200 chars
-    except Exception as exc:
+        document = ElementTree.fromstring(_safe_fetch(url, timeout=8))
+        for article in document.iter("article"):
+            metadata = article.find("./front/article-meta")
+            if metadata is None:
+                continue
+            pmc_id = next(
+                ((identifier.text or "").strip().removeprefix("PMC")
+                 for identifier in metadata.findall("article-id")
+                 if identifier.get("pub-id-type") in {"pmc", "pmcid"}),
+                "",
+            )
+            abstract = metadata.find("abstract")
+            if pmc_id in requested and abstract is not None:
+                text = " ".join(" ".join(abstract.itertext()).split())
+                if len(text) > 80:
+                    abstracts[pmc_id] = text[:1200]
+    except (OSError, ElementTree.ParseError) as exc:
         _record_source_issue(exc)
-    return ""
+    return abstracts
+
+
+def fetch_pubmed_abstract(pmc_id: str) -> str:
+    """Fetch one abstract for callers outside the batch retrieval path."""
+    return fetch_pubmed_abstracts([pmc_id]).get(pmc_id.removeprefix("PMC"), "")
 
 
 def fetch_pubmed_evidence(query: str, max_results: int = 4) -> List[Dict[str, Any]]:
@@ -341,6 +351,7 @@ def fetch_pubmed_evidence(query: str, max_results: int = 4) -> List[Dict[str, An
             f"db=pmc&id={','.join(id_list)}&retmode=json"
         )
         summary_data = json.loads(_safe_fetch(summary_url).decode()).get("result", {})
+        abstracts = fetch_pubmed_abstracts(id_list)
 
         for uid in id_list:
             item = summary_data.get(uid, {})
@@ -375,8 +386,7 @@ def fetch_pubmed_evidence(query: str, max_results: int = 4) -> List[Dict[str, An
                 authors_str = TRUSTED_SOURCES["pubmed"]["author_label"]
 
             # Fetch real abstract
-            abstract_text = fetch_pubmed_abstract(uid)
-            time.sleep(0.1)  # be polite to NCBI API
+            abstract_text = abstracts.get(uid, "")
 
             # Build citation string
             citation_parts = [journal]
