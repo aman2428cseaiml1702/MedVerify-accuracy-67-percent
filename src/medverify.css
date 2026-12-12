@@ -356,7 +356,7 @@ body, .gradio-container { background: #111112 !important; }
 #mv-details table > :first-child > tr:first-child > :last-child { border-top-right-radius: 13px; }
 #mv-details table > :last-child > tr:last-child > :first-child { border-bottom-left-radius: 13px; }
 #mv-details table > :last-child > tr:last-child > :last-child { border-bottom-right-radius: 13px; }
-#mv-details table :is(th, td):is(:hover, :focus-within) {
+#mv-details table tbody td:not(:first-child):is(:hover, :focus-within) {
     z-index: 2;
     transform: translateY(-2px) scale(1.015);
     border-radius: 9px;
@@ -365,7 +365,7 @@ body, .gradio-container { background: #111112 !important; }
 }
 @media (prefers-reduced-motion: reduce) {
     #mv-details table :is(th, td) { transition: none; }
-    #mv-details table :is(th, td):is(:hover, :focus-within) { transform: none; }
+    #mv-details table tbody td:not(:first-child):is(:hover, :focus-within) { transform: none; }
 }
 #mv-evidence a, .mv-source a {
     color: #b1f6d2 !important;
