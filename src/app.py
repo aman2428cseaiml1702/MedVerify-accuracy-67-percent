@@ -254,10 +254,10 @@ def get_curated_context(query):
     ]
 
 
-def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (8,694 Clinical Records)", google_api_key: str = "", gemini_api_key: str = "", *, chat_context=None, verification=None):
+def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,694 Clinical Records)", google_api_key: str = "", gemini_api_key: str = "", *, chat_context=None, verification=None):
     """
     Orchestrates the 10-step verification workflow with dual-mode support:
-    1. Local Curated Dataset (8,694 Clinical Records)
+    1. Local Curated Dataset (6,694 Clinical Records)
     2. Live Real-Time Retrieval (PubMed Central & Medical Consensus APIs)
     """
     if not claim or not claim.strip():
@@ -411,7 +411,9 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (8,
         review = {}
 
     if gemini_key:
-        verdict_data = reconcile_gemini_review(verdict_data, review, scores)
+        verdict_data = reconcile_gemini_review(
+            verdict_data, review, scores, allow_curated_support=not is_live,
+        )
 
     if chat_context is not None:
         chat_context.update(claim=claim[:2000], evidence=ranked_passages(retrieved))
@@ -741,7 +743,7 @@ def chat_about_claim(question, history, context, gemini_api_key):
 
 def create_demo():
     """Build the responsive MedVerify interface."""
-    curated = "Curated Medical & Hinglish Dataset (8,694 Clinical Records)"
+    curated = "Curated Medical & Hinglish Dataset (6,694 Clinical Records)"
     live = "Live Real-Time External APIs (Google Fact Check, PubMed, Europe PMC, ClinicalTrials, WHO)"
     curated_examples = {
         "Regular physical activity can lower blood pressure.": "Supported",
@@ -809,7 +811,7 @@ def create_demo():
                     <a class="mv-cta" href="#verifier">Verify a Claim ↓</a>
                 </div>
                 <div class="mv-hero-stat">
-                    <strong>8,694</strong>
+                    <strong>6,694</strong>
                     <span>Curated records</span>
                     <p>Curated and live retrieval with local mDeBERTa-v3 verification.</p>
                 </div>
@@ -893,7 +895,7 @@ def create_demo():
                     <li>
                         <span class="mv-flow-index" aria-hidden="true">02</span>
                         <h3>Retrieve evidence</h3>
-                        <p>Multilingual embeddings rank passages by meaning. Curated mode reuses a cached index of 8,694 records. Live mode searches external biomedical sources.</p>
+                        <p>Multilingual embeddings rank passages by meaning. Curated mode reuses a cached index of 6,694 records. Live mode searches external biomedical sources.</p>
                         <p class="mv-flow-detail">Optimization · Cached embeddings</p>
                     </li>
                     <li>

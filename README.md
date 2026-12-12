@@ -15,7 +15,7 @@ Enter a health claim or select an example. MedVerify retrieves related passages,
 
 | | Curated mode | Live mode |
 |---|---|---|
-| **Searches** | Locally configured evidence index | PubMed Central, Europe PMC, ClinicalTrials.gov, WHO IRIS, and optional Google Fact Check Tools |
+| **Searches** | 6,694 records in the bundled evidence index | PubMed Central, Europe PMC, ClinicalTrials.gov, WHO IRIS, and optional Google Fact Check Tools |
 | **Retrieval** | Multilingual MiniLM and a FAISS index with precomputed embeddings | Providers queried in parallel. MiniLM ranks candidate passages across responding providers |
 | **Evidence display** | Ranked articles, excerpts, and source links | Provider status, top matches, and selected passages |
 | **Empty search** | **Uncertain** when evidence is insufficient | **Uncertain**, with related curated context when available |
@@ -52,7 +52,7 @@ Before verdict scoring, Live mode deduplicates papers using DOI, normalized titl
 - **Support, Contradiction, and Uncertainty** are the rounded averages of mDeBERTa's entailment, contradiction, and neutral scores across eligible passages.
 - **Supported** can come from a strongly supportive passage or an average support score of at least 15% when no passage reaches the strong contradiction threshold. The app labels the lower-threshold route **Limited model support**.
 - **Refuted** requires a passage with at least 80% contradiction and no passage with at least 80% support. Strong evidence on both sides, or insufficient evidence, yields **Uncertain**.
-- **Optional Gemini review** can help interpret the claim and provide a cited answer. A usable Gemini review that disagrees with a provisional verdict can change it to **Uncertain**.
+- **Optional Gemini review** can help interpret the claim and provide a cited answer. A usable Gemini review that disagrees with a provisional verdict can change it to **Uncertain**. In Curated mode, an inconclusive review can leave **Supported** with a **Limited model support** note when average support is at least 15%.
 
 MedVerify is a research prototype for reviewing retrieved evidence. Its score circles describe the model's assessment of passages. Repository naming does not establish benchmark performance.
 
@@ -79,7 +79,7 @@ hf download MoritzLaurer/mDeBERTa-v3-base-mnli-xnli
 
 ### Curated mode setup
 
-Place your authorized evidence CSV at `data/evidence_dataset.csv`. A matching `data/evidence_embeddings.npy` is optional and must use the same record order and MiniLM checkpoint. MedVerify can generate embeddings when the cache is missing. The local data files are excluded from this repository.
+Curated mode is ready to use with the bundled 6,694 records and matching MiniLM embeddings. The public export excludes 2,000 MEDIQ records and the original source workbook, which contains that subset. The dataset preparation script can use a locally supplied workbook when it is available.
 
 ### Optional API keys
 
@@ -97,8 +97,8 @@ Gemini and Google Fact Check use separate credentials. With a Gemini key, the ap
 ```text
 MedVerify/
 ├── data/
-│   ├── evidence_dataset.csv      Local curated evidence index
-│   └── evidence_embeddings.npy  Optional local MiniLM cache
+│   ├── evidence_dataset.csv      Bundled curated evidence index
+│   └── evidence_embeddings.npy  Matching MiniLM embeddings
 ├── src/
 │   ├── app.py                   Gradio interface and verification workflow
 │   ├── claim_analysis.py        Claim interpretation, mDeBERTa, and Gemini review
@@ -106,6 +106,8 @@ MedVerify/
 │   ├── rag_engine.py            Semantic retrieval and candidate ranking
 │   ├── verdict_engine.py        Verdict and uncertainty rules
 │   └── medverify.css            Interface styling
+├── scripts/                   Dataset and notebook preparation
+├── Multilingual_Healthcare_Misinformation_RAG.ipynb
 ├── tests/
 │   └── test_pipeline.py         Pipeline checks
 └── requirements.txt

@@ -252,7 +252,7 @@ def generate_explanation(
     }
 
 
-def reconcile_gemini_review(verdict_data, review, nli_scores):
+def reconcile_gemini_review(verdict_data, review, nli_scores, *, allow_curated_support=False):
     verdict = verdict_data["verdict"]
     if verdict not in ("Supported", "Refuted"):
         return verdict_data
@@ -271,6 +271,14 @@ def reconcile_gemini_review(verdict_data, review, nli_scores):
             result["evidence_status"] += ". Gemini also found supporting evidence."
         else:
             result["evidence_status"] = f"Gemini and DeBERTa agree on evidence for {verdict.lower()}"
+    elif (allow_curated_support and verdict == "Supported" and review.get("stance") == "Uncertain"
+          and nli_scores and (mean_support := sum(row["entailment"] for row in nli_scores.values())
+                              / len(nli_scores)) >= MINIMUM_MEAN_SUPPORT):
+        result["evidence_status"] = (
+            f"Limited model support ({mean_support:.1%} average). "
+            "Gemini found the curated passages inconclusive."
+        )
+        result["risk"] = "Medium"
     elif not review:
         result["evidence_status"] += ". Gemini evidence review was unavailable."
     else:

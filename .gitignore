@@ -10,5 +10,5 @@ scratch/
 .system_generated/
 hinglish dataset/hinglish/
 
-data/evidence_dataset.csv
-data/evidence_embeddings.npy
+
+medical claim dataset/medical_nlp_training_datasets.xlsx
