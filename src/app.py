@@ -169,7 +169,8 @@ def result_card(claim="", verdict="", risk="", *, status="", language="",
             f'<p>{escape(curated_context)}</p></section>'
         )
 
-    labels = [f"Risk: {risk}" if risk and risk != "None" else "", language, context_method,
+    labels = [f"Risk: {risk}" if risk and risk != "None" else "", language,
+              context_method if context_method != "Gemini" else "",
               ("Live sources" if "Live" in mode else "Curated dataset") if mode else ""]
     metadata = "".join(f"<span>{escape(label)}</span>" for label in labels if label)
     return f"""
