@@ -1,3 +1,16 @@
+---
+title: MedVerify
+emoji: "🩺"
+colorFrom: gray
+colorTo: green
+sdk: gradio
+sdk_version: 6.30.0
+python_version: "3.11"
+app_file: src/app.py
+preload_from_hub:
+  - MoritzLaurer/mDeBERTa-v3-base-mnli-xnli config.json,model.safetensors,tokenizer.json,tokenizer_config.json,special_tokens_map.json,spm.model,added_tokens.json
+---
+
 # 🩺 MedVerify
 
 **Evidence-grounded health claim verification in English, Hindi (हिन्दी), and Hinglish.**
@@ -83,7 +96,7 @@ Curated mode is ready to use with the bundled 6,694 records and matching MiniLM 
 
 ### Optional API keys
 
-Use the password fields in the web interface or create a local `.env` file:
+Set Gemini in a local `.env` file. Google Fact Check also has a password field in the form:
 
 ```dotenv
 GEMINI_API_KEY=
@@ -112,3 +125,7 @@ MedVerify/
 │   └── test_pipeline.py         Pipeline checks
 └── requirements.txt
 ```
+
+## Deployment
+
+[Run MedVerify on Hugging Face Spaces with a Vercel URL](deploy/README.md).

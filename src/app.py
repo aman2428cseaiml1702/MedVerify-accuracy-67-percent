@@ -839,11 +839,7 @@ def create_demo():
                             choices=[("Curated medical dataset", curated), ("Live biomedical sources", live)],
                             value=curated, label="Retrieval mode", elem_id="mv-mode",
                         )
-                        with gr.Accordion("AI answer · Gemini API key", open=False):
-                            gemini_key_input = gr.Textbox(
-                                label="Gemini API key", type="password",
-                                info="Optional. Gemini interprets the claim before retrieval. Without a key, local semantic RAG handles it.",
-                            )
+                        gemini_key_input = gr.Textbox(label="Gemini API key", type="password", visible=False)
                         with gr.Accordion("Optional Google Fact Check API key", open=False):
                             google_key_input = gr.Textbox(label="Google Fact Check API key", type="password")
                 gr.HTML(
@@ -961,4 +957,9 @@ if __name__ == "__main__":
     demo = create_demo()
     css = Path(__file__).with_name("medverify.css").read_text(encoding="utf-8")
     appearance = {"css": css, "footer_links": ["api"]} if int(gr.__version__.split(".")[0]) >= 6 else {}
-    demo.launch(server_name="127.0.0.1", server_port=7860, share=False, **appearance)
+    demo.launch(
+        server_name="0.0.0.0" if os.getenv("SPACE_ID") else "127.0.0.1",
+        server_port=7860,
+        share=False,
+        **appearance,
+    )
