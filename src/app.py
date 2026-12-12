@@ -193,9 +193,12 @@ def result_card(claim="", verdict="", risk="", *, status="", language="",
     """
 
 
-def passage_score_summary(verdict, evidence, scores):
+def passage_score_summary(verdict, evidence, scores, *, reason=""):
+    reason_markup = ""
+    if verdict == "Uncertain / Insufficient evidence" and reason:
+        reason_markup = f"<h3>Why the result is uncertain</h3><p>{escape(reason)}</p>"
     if not scores:
-        return ""
+        return f'<section class="mv-card mv-passage-summary">{reason_markup}</section>' if reason_markup else ""
 
     ranked = sorted(
         scores,
@@ -223,8 +226,6 @@ def passage_score_summary(verdict, evidence, scores):
             explanation += " The overall verdict uses corroboration from multiple sources."
     else:
         explanation += f"It meets the {threshold:.0%} strong-passage cutoff for {label}."
-        if verdict not in ("Supported", "Refuted"):
-            explanation += " The overall verdict remains uncertain after the other evidence checks."
 
     snippet = " ".join(evidence_passage(item).split())
     excerpt = f"<blockquote>{escape(snippet[:420])}{'…' if len(snippet) > 420 else ''}</blockquote>" if snippet else ""
@@ -248,7 +249,7 @@ def passage_score_summary(verdict, evidence, scores):
     return (
         '<section class="mv-card mv-passage-summary"><h3>Best evaluated passage</h3>'
         f'<p><strong>Evidence #{best_rank}</strong> · {escape(str(title))}</p>'
-        f"{excerpt}<p>{escape(explanation)}</p>{others}</section>"
+        f"{excerpt}<p>{escape(explanation)}</p>{reason_markup}{others}</section>"
     )
 
 
@@ -470,6 +471,7 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
         banner = result_card(claim, verdict, status=status, language=lang, mode=mode, context_method=claim_context.method,
                              curated_context=context_answer, ai_requested=bool(gemini_key) and not context_items,
                              ai_issue="The live search returned no usable passages for Gemini to review.")
+        banner += passage_score_summary(verdict, [], {}, reason=status)
         return (banner, lang, "Yes (Health related)" if domain_confirmed else "Undetermined",
                 verdict, "None", status, source_table,
                 "This tool is for educational purposes only and does not constitute medical advice.")
@@ -537,7 +539,7 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
 
     status = verdict_data["evidence_status"]
     if failed_sources:
-        status += ". Some live sources were unavailable. See Retrieved evidence for details."
+        status = status.rstrip(".") + ". Some live sources were unavailable. See Retrieved evidence for details."
 
     banner_html = result_card(
         claim, verdict_data["verdict"], verdict_data["risk"],
@@ -546,7 +548,7 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
         ai_issue=next(iter(ai_diagnostics), ""), context_method=claim_context.method,
     )
 
-    banner_html += passage_score_summary(verdict_data["verdict"], retrieved, scores)
+    banner_html += passage_score_summary(verdict_data["verdict"], retrieved, scores, reason=status)
 
     # ── Format Evidence Markdown with full abstracts in apostrophes ──────────
     evidence_md = "### Claim and evidence analysis\n\n"

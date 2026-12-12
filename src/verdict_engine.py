@@ -332,9 +332,16 @@ def reconcile_gemini_review(verdict_data, review, nli_scores):
     elif not review:
         result["evidence_status"] += ". Gemini evidence review was unavailable."
     else:
+        gemini_stance = review.get("stance")
+        if gemini_stance == "Uncertain":
+            reason = f"DeBERTa provisionally marked the claim {verdict.lower()}, but Gemini found the passages inconclusive."
+        elif gemini_stance != verdict:
+            reason = f"DeBERTa provisionally marked the claim {verdict.lower()}, but Gemini's review marked it {str(gemini_stance).lower()}."
+        else:
+            reason = "Gemini and DeBERTa reached the same verdict using different passages."
         result.update(
             verdict="Uncertain / Insufficient evidence",
-            evidence_status="Gemini and DeBERTa did not confirm the same decisive evidence.",
+            evidence_status=reason,
             stance="uncertain",
             risk="Medium" if verdict_data["risk"] == "Low" else verdict_data["risk"],
         )
