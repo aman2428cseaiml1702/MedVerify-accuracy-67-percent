@@ -140,7 +140,7 @@ def result_card(claim="", verdict="", risk="", *, status="", language="",
             f'<p class="mv-score-caption">Mean DeBERTa scores across {count} evaluated '
             f'{"passage" if count == 1 else "passages"}. Uncertainty represents the neutral score.</p>'
         )
-    elif verdict.lower() != "non-health claim":
+    elif verdict.casefold() not in {"non-health claim", "not a medical claim"}:
         chart = '<p class="mv-note">DeBERTa percentages are unavailable for this result.</p>'
 
     ai_markup = ""
@@ -160,6 +160,7 @@ def result_card(claim="", verdict="", risk="", *, status="", language="",
         "Refuted": "refuted",
         "Uncertain / Insufficient evidence": "uncertain",
         "No relevant evidence": "uncertain",
+        "Not a medical claim": "non-medical",
     }.get(verdict, "neutral")
 
     curated_markup = ""
@@ -386,7 +387,7 @@ def verify_claim(claim: str, mode: str = "Curated Medical & Hinglish Dataset (6,
             "stance": "none"
         }
         explanation = generate_explanation(claim, lang, False, verdict_data, [])
-        banner_html = result_card(claim, "Non-health claim", status="This verifier checks health and medical claims.", language=lang)
+        banner_html = result_card(claim, "Not a medical claim", status="This verifier checks claims about health or medicine.", language=lang)
         return (
             banner_html,
             lang,

@@ -193,6 +193,14 @@ def _keyword_stage(text_lower: str, tokens: set) -> Optional[bool]:
         if not nonsense_matches or health_verb_matches:
             return True
 
+    # Fictional speed comparisons are outside the medical domain unless
+    # the claim also contains a concrete health signal.
+    if not (strong_matches or health_verb_matches) and re.search(
+        r"\b(?:run|runs|ran|running|sprint|sprints|sprinted|sprinting)\s+(?:like|as fast as)"
+        r"\s+(?:the\s+)?flash\b", text_lower,
+    ):
+        return False
+
     # Pure nonsense with no health words → reject immediately
     if nonsense_matches and not ambiguous_matches and not strong_matches:
         return False

@@ -136,6 +136,10 @@ body, .gradio-container { background: #111112 !important; }
     --mv-verdict-rgb: 245 103 116;
     --mv-verdict-text: #ffc1c8;
 }
+.mv-result-row[data-verdict="non-medical"] {
+    --mv-verdict-rgb: 180 187 198;
+    --mv-verdict-text: #e3e7ed;
+}
 .mv-card.mv-result-row[data-verdict]:not([data-verdict="neutral"]) {
     --mv-verdict-divider: rgb(var(--mv-verdict-rgb) / .23);
     background:
